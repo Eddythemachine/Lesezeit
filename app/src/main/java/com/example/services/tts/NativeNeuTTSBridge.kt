@@ -25,31 +25,24 @@ object NativeNeuTTSBridge {
         }
     }
 
-    fun hasNativeRuntime(): Boolean {
-        if (!isJniLibraryLoaded) return false
-        return try {
-            nativeHasLibNeuTTS()
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
-    }
+    fun hasNativeRuntime(): Boolean = isJniLibraryLoaded
 
-    fun openModel(backbonePath: String, decoderPath: String, numThreads: Int): Boolean {
+    fun openModel(
+        backbonePath: String,
+        decoderPath: String,
+        dataDir: String,
+        voicePath: String,
+        transcript: String,
+        language: String,
+        numThreads: Int,
+    ): Boolean {
         if (!isJniLibraryLoaded) return false
-        return try {
-            nativeOpenModel(backbonePath, decoderPath, numThreads)
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
+        return nativeOpenModel(backbonePath, decoderPath, dataDir, voicePath, transcript, language, numThreads)
     }
 
     fun synthesizeStream(text: String, langCode: String, callback: PcmChunkCallback): Boolean {
         if (!isJniLibraryLoaded) return false
-        return try {
-            nativeSynthesizeStream(text, langCode, callback)
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
+        return nativeSynthesizeStream(text.toByteArray(Charsets.UTF_8), langCode, callback)
     }
 
     fun closeModel() {
@@ -61,8 +54,15 @@ object NativeNeuTTSBridge {
         }
     }
 
-    private external fun nativeHasLibNeuTTS(): Boolean
-    private external fun nativeOpenModel(backbonePath: String, decoderPath: String, numThreads: Int): Boolean
-    private external fun nativeSynthesizeStream(text: String, langCode: String, callback: PcmChunkCallback): Boolean
+    private external fun nativeOpenModel(
+        backbonePath: String,
+        decoderPath: String,
+        dataDir: String,
+        voicePath: String,
+        transcript: String,
+        language: String,
+        numThreads: Int,
+    ): Boolean
+    private external fun nativeSynthesizeStream(utf8Text: ByteArray, langCode: String, callback: PcmChunkCallback): Boolean
     private external fun nativeCloseModel()
 }

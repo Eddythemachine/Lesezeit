@@ -59,6 +59,30 @@ data class TTSModelStatus(
 class TTSModelManager(private val context: Context) {
 
     private val modelsDir = File(context.filesDir, "neutts_models").apply { mkdirs() }
+    /** Copies the text data (inside neutts.aar) and the voice out of the APK, since NeuTTS needs real files. */
+    fun prepareRuntimeFiles(): Pair<File, File> {
+        val root = File(context.filesDir, "neutts_runtime")
+        val stamp = File(root, ".installed")
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        if (!stamp.exists() || stamp.readText() != version) {
+            root.deleteRecursively()
+            copyAsset("neutts-data", File(root, "neutts-data"))
+            copyAsset("voices/$VOICE_FILE", File(root, VOICE_FILE))
+            stamp.writeText(version)
+        }
+        return File(root, "neutts-data") to File(root, VOICE_FILE)
+    }
+
+    private fun copyAsset(path: String, target: File) {
+        val children = context.assets.list(path).orEmpty()
+        if (children.isEmpty()) {
+            target.parentFile?.mkdirs()
+            context.assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
+        } else {
+            children.forEach { copyAsset("$path/$it", File(target, it)) }
+        }
+    }
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
@@ -72,21 +96,21 @@ class TTSModelManager(private val context: Context) {
             fileName = BACKBONE_FILE,
             displayName = "NeuTTS Mini 1 Backbone (Q8_0 GGUF)",
             expectedSizeBytes = 56_700_000L, // ~54.1 MB
-            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/main/$BACKBONE_FILE",
+            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/$MODEL_REVISION/$BACKBONE_FILE",
             required = true,
         ),
         NeuTTSModelFileSpec(
             fileName = DECODER_FILE,
             displayName = "NeuTTS Mini 1 Decoder (Q8_0 GGUF)",
             expectedSizeBytes = 25_700_000L, // ~24.5 MB
-            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/main/$DECODER_FILE",
+            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/$MODEL_REVISION/$DECODER_FILE",
             required = true,
         ),
         NeuTTSModelFileSpec(
             fileName = VOICE_ENCODER_FILE,
             displayName = "Voice Encoder (Optional cloning)",
             expectedSizeBytes = 51_600_000L, // ~49.2 MB
-            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/main/$VOICE_ENCODER_FILE",
+            downloadUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/$MODEL_REVISION/$VOICE_ENCODER_FILE",
             required = false,
         ),
     )
@@ -116,7 +140,7 @@ class TTSModelManager(private val context: Context) {
 
         val recommendation = when {
             !isArm64 -> "Current device ABI ($primaryAbi) is not 64-bit ARM. NeuTTS Mini 1 native runtime targets arm64-v8a devices."
-            !hasRuntime -> "Device hardware is compatible ($primaryAbi, ${ramBytes / (1024 * 1024)} MB RAM, $cores cores). Bundle libneutts.so via Android NDK/CMake (see app/src/main/cpp/README_NEUTTS_NATIVE.md) to enable on-device speech generation."
+            !hasRuntime -> "Device hardware is compatible ($primaryAbi, ${ramBytes / (1024 * 1024)} MB RAM, $cores cores). The speech library did not load. See app/src/main/cpp/README_NEUTTS_NATIVE.md."
             availBytes < 180L * 1024L * 1024L -> "Low storage available. Free at least 180 MB before installing NeuTTS Mini 1."
             ramBytes < 2L * 1024L * 1024L * 1024L -> "Limited RAM detected; synthesis may run slower than real time."
             else -> "Ready for local NeuTTS Mini 1 neural German speech ($cores CPU cores)."
@@ -332,6 +356,10 @@ class TTSModelManager(private val context: Context) {
     }
 
     companion object {
+        // The model version that this NeuTTS release was built for.
+        const val MODEL_REVISION = "0d00c58515ae2063ef41a9781a64005a0bab6ed0"
+        const val VOICE_FILE = "jonas.mtv"
+        const val VOICE_TRANSCRIPT = "jeden, vom König bis zum einfachen Bürger."
         const val BACKBONE_FILE = "neutts-backbone-q8_0.gguf"
         const val DECODER_FILE = "neutts-decoder-q8_0.gguf"
         const val VOICE_ENCODER_FILE = "neutts-voice-encoder-q8_0.gguf"

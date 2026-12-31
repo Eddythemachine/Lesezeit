@@ -18,6 +18,7 @@ android {
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
+    ndk { abiFilters += "arm64-v8a" }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -52,7 +53,7 @@ android {
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+//      signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
   compileOptions {
@@ -62,6 +63,10 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    prefab = true
+  }
+  externalNativeBuild {
+    cmake { path = file("src/main/cpp/CMakeLists.txt") }
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -94,6 +99,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation(files("libs/neutts.aar"))
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)

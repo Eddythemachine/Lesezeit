@@ -47,7 +47,7 @@ class NeuTTSMiniEngine(
         }
 
         if (!hasRuntime) {
-            val msg = "Model files are verified, but native libneutts.so is not linked in this build. Compile libneutts.so from neuphonic/neutts (scripts/build_android.sh) to generate audio on device."
+            val msg = "Model files are verified, but native libneutts.so is not linked in this build. Add neutts.aar to app/libs and rebuild."
             _status.value = _status.value.copy(
                 engineState = SpeechEngineState.UNAVAILABLE,
                 modelReady = false,
@@ -65,11 +65,21 @@ class NeuTTSMiniEngine(
         )
 
         val cores = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val ok = NativeNeuTTSBridge.openModel(
-            backbonePath = mStatus.backbonePath!!,
-            decoderPath = mStatus.decoderPath!!,
-            numThreads = cores,
-        )
+        val ok = try {
+            val (dataDir, voice) = modelManager.prepareRuntimeFiles()
+            NativeNeuTTSBridge.openModel(
+                backbonePath = mStatus.backbonePath!!,
+                decoderPath = mStatus.decoderPath!!,
+                dataDir = dataDir.absolutePath,
+                voicePath = voice.absolutePath,
+                transcript = TTSModelManager.VOICE_TRANSCRIPT,
+                language = "de",
+                numThreads = cores,
+            )
+        } catch (e: java.io.IOException) {
+            android.util.Log.e("NeuTTS", "Missing speech files in the app", e)
+            false
+        }
         modelOpen = ok
         if (ok) {
             _status.value = _status.value.copy(

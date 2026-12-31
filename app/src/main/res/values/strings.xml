@@ -1,4 +1,5 @@
 <resources>
+    <string name="default_web_client_id" translatable="false">local-test</string>
     <string name="app_name">Lesezeit</string>
     <string name="app_tagline">Your quiet German reading studio</string>
 
