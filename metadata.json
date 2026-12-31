@@ -1,0 +1,6 @@
+{
+  "name": "Lesezeit",
+  "description": "A cozy German reading studio and language learning companion with offline neural voice, translation, flashcards, and progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

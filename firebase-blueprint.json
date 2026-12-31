@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User learning goals and reader preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "germanLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "readerTheme": { "type": "string", "enum": ["LIGHT", "SEPIA", "DARK"] },
+        "fontSize": { "type": "number" },
+        "lineSpacing": { "type": "number" },
+        "paragraphSpacing": { "type": "number" },
+        "ttsSpeed": { "type": "number" },
+        "continuousReading": { "type": "boolean" },
+        "sentenceHighlighting": { "type": "boolean" },
+        "dailyReadingGoalMinutes": { "type": "integer" },
+        "dailyVocabularyGoal": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "germanLevel", "readerTheme", "fontSize", "lineSpacing", "paragraphSpacing", "ttsSpeed", "continuousReading", "sentenceHighlighting", "dailyReadingGoalMinutes", "dailyVocabularyGoal", "createdAt", "updatedAt"]
+    },
+    "BookMetadata": {
+      "title": "BookMetadata",
+      "description": "Synced book metadata and reading progress (never contains raw book file bytes).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "author": { "type": "string" },
+        "fileType": { "type": "string", "enum": ["EPUB", "TXT", "HTML", "PDF"] },
+        "totalWords": { "type": "integer" },
+        "totalChapters": { "type": "integer" },
+        "currentChapter": { "type": "integer" },
+        "currentPosition": { "type": "integer" },
+        "progressPercentage": { "type": "number" },
+        "dateImported": { "type": "integer" },
+        "lastReadAt": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "fileType", "totalWords", "totalChapters", "currentChapter", "currentPosition", "progressPercentage", "dateImported", "lastReadAt", "completed", "createdAt", "updatedAt"]
+    },
+    "BookmarkRecord": {
+      "title": "BookmarkRecord",
+      "description": "Synced bookmark inside a book.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string" },
+        "chapterIndex": { "type": "integer" },
+        "textPosition": { "type": "integer" },
+        "selectedText": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "chapterIndex", "textPosition", "selectedText", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "VocabularyRecord": {
+      "title": "VocabularyRecord",
+      "description": "Saved German vocabulary word with spaced-repetition state.",
+      "type": "object",
+      "properties": {
+        "germanWord": { "type": "string" },
+        "englishMeaning": { "type": "string" },
+        "exampleSentence": { "type": "string" },
+        "bookTitle": { "type": "string" },
+        "personalNote": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["NEW", "LEARNING", "REVIEWING", "LEARNED"] },
+        "nextReviewDate": { "type": "integer" },
+        "intervalDays": { "type": "integer" },
+        "easeFactor": { "type": "number" },
+        "repetitionCount": { "type": "integer" },
+        "dateAdded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["germanWord", "englishMeaning", "exampleSentence", "bookTitle", "personalNote", "reviewStatus", "nextReviewDate", "intervalDays", "easeFactor", "repetitionCount", "dateAdded", "createdAt", "updatedAt"]
+    },
+    "DailyActivityRecord": {
+      "title": "DailyActivityRecord",
+      "description": "Per-day aggregated reading and vocabulary metrics.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string" },
+        "readingTimeSeconds": { "type": "integer" },
+        "wordsRead": { "type": "integer" },
+        "vocabularyAdded": { "type": "integer" },
+        "vocabularyReviewed": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "readingTimeSeconds", "wordsRead", "vocabularyAdded", "vocabularyReviewed", "createdAt", "updatedAt"]
+    },
+    "AchievementRecord": {
+      "title": "AchievementRecord",
+      "description": "Milestone achievement progress and unlock timestamp.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "targetValue": { "type": "integer" },
+        "currentValue": { "type": "integer" },
+        "unlockedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "targetValue", "currentValue", "unlockedAtMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user preferences and learning goals document."
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/BookMetadata" },
+      "description": "User's synced book metadata and reading progress."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkRecord" },
+      "description": "User's synced bookmarks."
+    },
+    "/users/{userId}/vocabulary/{wordId}": {
+      "schema": { "$ref": "#/entities/VocabularyRecord" },
+      "description": "User's synced German vocabulary flashcards."
+    },
+    "/users/{userId}/daily_activity/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyActivityRecord" },
+      "description": "User's daily reading and vocabulary statistics."
+    },
+    "/users/{userId}/achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/AchievementRecord" },
+      "description": "User's unlocked achievements and milestone progress."
+    }
+  }
+}

@@ -1,0 +1,239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.germanLevel in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] &&
+        data.readerTheme in ['LIGHT', 'SEPIA', 'DARK'] &&
+        data.fontSize is number && data.fontSize >= 12 && data.fontSize <= 36 &&
+        data.lineSpacing is number && data.lineSpacing >= 1.1 && data.lineSpacing <= 2.6 &&
+        data.paragraphSpacing is number && data.paragraphSpacing >= 0 && data.paragraphSpacing <= 36 &&
+        data.ttsSpeed is number && data.ttsSpeed >= 0.5 && data.ttsSpeed <= 2.5 &&
+        data.continuousReading is bool &&
+        data.sentenceHighlighting is bool &&
+        data.dailyReadingGoalMinutes is int && data.dailyReadingGoalMinutes >= 5 && data.dailyReadingGoalMinutes <= 240 &&
+        data.dailyVocabularyGoal is int && data.dailyVocabularyGoal >= 1 && data.dailyVocabularyGoal <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookMetadata(data) {
+      return isBoundedString(data.title, 1, 300) &&
+        isBoundedString(data.author, 0, 200) &&
+        data.fileType in ['EPUB', 'TXT', 'HTML', 'PDF'] &&
+        data.totalWords is int && data.totalWords >= 0 && data.totalWords <= 50000000 &&
+        data.totalChapters is int && data.totalChapters >= 0 && data.totalChapters <= 50000 &&
+        data.currentChapter is int && data.currentChapter >= 0 && data.currentChapter <= 50000 &&
+        data.currentPosition is int && data.currentPosition >= 0 && data.currentPosition <= 50000000 &&
+        data.progressPercentage is number && data.progressPercentage >= 0 && data.progressPercentage <= 100 &&
+        data.dateImported is int && data.dateImported >= 0 &&
+        data.lastReadAt is int && data.lastReadAt >= 0 &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookmark(data) {
+      return isBoundedString(data.bookId, 1, 128) &&
+        data.chapterIndex is int && data.chapterIndex >= 0 && data.chapterIndex <= 50000 &&
+        data.textPosition is int && data.textPosition >= 0 && data.textPosition <= 50000000 &&
+        isBoundedString(data.selectedText, 0, 1000) &&
+        data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVocabulary(data) {
+      return isBoundedString(data.germanWord, 1, 200) &&
+        isBoundedString(data.englishMeaning, 0, 1000) &&
+        isBoundedString(data.exampleSentence, 0, 2000) &&
+        isBoundedString(data.bookTitle, 0, 300) &&
+        isBoundedString(data.personalNote, 0, 2000) &&
+        data.reviewStatus in ['NEW', 'LEARNING', 'REVIEWING', 'LEARNED'] &&
+        data.nextReviewDate is int && data.nextReviewDate >= 0 &&
+        data.intervalDays is int && data.intervalDays >= 0 && data.intervalDays <= 36500 &&
+        data.easeFactor is number && data.easeFactor >= 1.0 && data.easeFactor <= 5.0 &&
+        data.repetitionCount is int && data.repetitionCount >= 0 && data.repetitionCount <= 100000 &&
+        data.dateAdded is int && data.dateAdded >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDailyActivity(data) {
+      return isBoundedString(data.date, 8, 20) &&
+        data.readingTimeSeconds is int && data.readingTimeSeconds >= 0 && data.readingTimeSeconds <= 864000 &&
+        data.wordsRead is int && data.wordsRead >= 0 && data.wordsRead <= 5000000 &&
+        data.vocabularyAdded is int && data.vocabularyAdded >= 0 && data.vocabularyAdded <= 50000 &&
+        data.vocabularyReviewed is int && data.vocabularyReviewed >= 0 && data.vocabularyReviewed <= 50000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAchievement(data) {
+      return isBoundedString(data.title, 1, 150) &&
+        isBoundedString(data.description, 0, 400) &&
+        isBoundedString(data.category, 1, 60) &&
+        data.targetValue is int && data.targetValue >= 1 && data.targetValue <= 100000000 &&
+        data.currentValue is int && data.currentValue >= 0 && data.currentValue <= 100000000 &&
+        data.unlockedAtMillis is int && data.unlockedAtMillis >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User Root Profile ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'germanLevel', 'readerTheme', 'fontSize', 'lineSpacing', 'paragraphSpacing', 'ttsSpeed', 'continuousReading', 'sentenceHighlighting', 'dailyReadingGoalMinutes', 'dailyVocabularyGoal', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'germanLevel', 'readerTheme', 'fontSize', 'lineSpacing', 'paragraphSpacing', 'ttsSpeed', 'continuousReading', 'sentenceHighlighting', 'dailyReadingGoalMinutes', 'dailyVocabularyGoal', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['germanLevel', 'readerTheme', 'fontSize', 'lineSpacing', 'paragraphSpacing', 'ttsSpeed', 'continuousReading', 'sentenceHighlighting', 'dailyReadingGoalMinutes', 'dailyVocabularyGoal', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Books Metadata ---
+      match /books/{bookId} {
+        allow get: if isOwner(userId) && isValidId(bookId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(bookId) &&
+          incoming().keys().hasAll(['title', 'author', 'fileType', 'totalWords', 'totalChapters', 'currentChapter', 'currentPosition', 'progressPercentage', 'dateImported', 'lastReadAt', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['title', 'author', 'fileType', 'totalWords', 'totalChapters', 'currentChapter', 'currentPosition', 'progressPercentage', 'dateImported', 'lastReadAt', 'completed', 'createdAt', 'updatedAt']) &&
+          isValidBookMetadata(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(bookId) &&
+          isValidBookMetadata(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'fileType', 'totalWords', 'totalChapters', 'currentChapter', 'currentPosition', 'progressPercentage', 'dateImported', 'lastReadAt', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(bookId);
+      }
+
+      // --- Bookmarks ---
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(bookmarkId) &&
+          incoming().keys().hasAll(['bookId', 'chapterIndex', 'textPosition', 'selectedText', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['bookId', 'chapterIndex', 'textPosition', 'selectedText', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+          isValidBookmark(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(bookmarkId) &&
+          isValidBookmark(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['bookId', 'chapterIndex', 'textPosition', 'selectedText', 'createdAtMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      // --- Vocabulary ---
+      match /vocabulary/{wordId} {
+        allow get: if isOwner(userId) && isValidId(wordId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(wordId) &&
+          incoming().keys().hasAll(['germanWord', 'englishMeaning', 'exampleSentence', 'bookTitle', 'personalNote', 'reviewStatus', 'nextReviewDate', 'intervalDays', 'easeFactor', 'repetitionCount', 'dateAdded', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['germanWord', 'englishMeaning', 'exampleSentence', 'bookTitle', 'personalNote', 'reviewStatus', 'nextReviewDate', 'intervalDays', 'easeFactor', 'repetitionCount', 'dateAdded', 'createdAt', 'updatedAt']) &&
+          isValidVocabulary(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(wordId) &&
+          isValidVocabulary(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['germanWord', 'englishMeaning', 'exampleSentence', 'bookTitle', 'personalNote', 'reviewStatus', 'nextReviewDate', 'intervalDays', 'easeFactor', 'repetitionCount', 'dateAdded', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(wordId);
+      }
+
+      // --- Daily Activity ---
+      match /daily_activity/{dateId} {
+        allow get: if isOwner(userId) && isValidId(dateId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(dateId) &&
+          incoming().keys().hasAll(['date', 'readingTimeSeconds', 'wordsRead', 'vocabularyAdded', 'vocabularyReviewed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['date', 'readingTimeSeconds', 'wordsRead', 'vocabularyAdded', 'vocabularyReviewed', 'createdAt', 'updatedAt']) &&
+          isValidDailyActivity(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(dateId) &&
+          isValidDailyActivity(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'readingTimeSeconds', 'wordsRead', 'vocabularyAdded', 'vocabularyReviewed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(dateId);
+      }
+
+      // --- Achievements ---
+      match /achievements/{achievementId} {
+        allow get: if isOwner(userId) && isValidId(achievementId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(achievementId) &&
+          incoming().keys().hasAll(['title', 'description', 'category', 'targetValue', 'currentValue', 'unlockedAtMillis', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['title', 'description', 'category', 'targetValue', 'currentValue', 'unlockedAtMillis', 'createdAt', 'updatedAt']) &&
+          isValidAchievement(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(achievementId) &&
+          isValidAchievement(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'targetValue', 'currentValue', 'unlockedAtMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(achievementId);
+      }
+    }
+  }
+}
